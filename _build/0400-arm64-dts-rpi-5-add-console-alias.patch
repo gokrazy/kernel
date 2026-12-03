@@ -1,0 +1,50 @@
+From 8383ee8fd5be6fc122d04879df1a439809c770ed Mon Sep 17 00:00:00 2001
+From: Michael Stapelberg <michael@stapelberg.de>
+Date: Thu, 3 Dec 2026 10:12:48 +0100
+Subject: [PATCH] gokrazy: arm64: dts: rpi-5: add Raspberry Pi firmware console
+ alias
+
+gokrazy writes console=serial0,115200 into cmdline.txt and relies on the
+Raspberry Pi firmware to rewrite serial0 into the right device for each
+model, so that one image works on every Pi (gokrazy/gokrazy#49).
+
+On the Pi 3, Pi 4 and Zero 2 W, this works with the upstream device tree
+because it happens to contain serial0/serial1 aliases. On the Pi 5, the
+firmware instead resolves serial0 via a "console" alias, which is a
+Raspberry Pi convention: the Raspberry Pi kernel's bcm2712-rpi.dtsi sets
+console = &uart10 (the debug UART), and dtparam=uart0_console moves it.
+
+The upstream device tree does not carry this convention. It declares the
+debug UART as serial10 and selects it via chosen/stdout-path, which is
+the standard device tree mechanism and works fine as long as there is no
+console= on the command line. Upstream Pi 5 serial support is therefore
+not broken. The alias only exists for the firmware's cmdline rewriting,
+and is not something to expect upstream to adopt.
+
+Without the alias, console=serial0 stays unresolved and the kernel has no
+serial console on the Pi 5. The workaround so far was to set
+"SerialConsole": "ttyAMA10,115200" (gokrazy/gokrazy#223), which cannot be
+used for images shared across Pi models (like the gokrazy bakery).
+
+With this alias, the firmware rewrites console=serial0,115200 to
+console=ttyAMA10,115200, matching the Raspberry Pi kernel.
+---
+ arch/arm64/boot/dts/broadcom/bcm2712-rpi-5-b-base.dtsi | 2 ++
+ 1 file changed, 2 insertions(+)
+
+diff --git a/arch/arm64/boot/dts/broadcom/bcm2712-rpi-5-b-base.dtsi b/arch/arm64/boot/dts/broadcom/bcm2712-rpi-5-b-base.dtsi
+index d998bfa..abf76f4 100644
+--- a/arch/arm64/boot/dts/broadcom/bcm2712-rpi-5-b-base.dtsi
++++ b/arch/arm64/boot/dts/broadcom/bcm2712-rpi-5-b-base.dtsi
+@@ -10,6 +10,8 @@
+ 	model = "Raspberry Pi 5";
+ 
+ 	aliases {
++		/* The Raspberry Pi firmware resolves console=serial0 via this alias. */
++		console = &uart10;
+ 		serial10 = &uart10;
+ 	};
+ 
+-- 
+2.54.0
+
