@@ -4,3 +4,4 @@
 0300-Revert-wifi-cfg80211-support-MAC-address-filtering-in-station-dump.patch
 0301-nl80211-do-not-set-NLA_F_NESTED-on-station-info-nests.patch
 0400-arm64-dts-rpi-5-add-console-alias.patch
+0401-arm64-dts-rpi-5-add-wifi0-alias-and-mac-placeholder.patch

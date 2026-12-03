@@ -1,0 +1,59 @@
+From 07ca6aa3219658fc9a255b2ef9d6e620c113c58b Mon Sep 17 00:00:00 2001
+From: Michael Stapelberg <michael@stapelberg.de>
+Date: Thu, 3 Dec 2026 11:02:48 +0100
+Subject: [PATCH] gokrazy: arm64: dts: rpi-5: let the Raspberry Pi firmware set
+ the WiFi MAC address
+
+The Raspberry Pi firmware writes each board's official MAC addresses into
+the device tree before starting the kernel. It finds the WiFi node via a
+"wifi0" alias and fills in its local-mac-address property, the same way it
+already does for Ethernet (which upstream supports: the ethernet node has a
+local-mac-address = [00 00 00 00 00 00] placeholder).
+
+The upstream Pi 5 device tree has neither the wifi0 alias nor the
+placeholder, so brcmfmac falls back to the MAC address stored in the WiFi
+chip (b8:27:eb:74:f2:6c on our bakery Pi 5) instead of the board MAC
+(2c:cf:67:07:97:d5). The Raspberry Pi kernel's bcm2712-rpi.dtsi has
+wifi0 = &wifi and the placeholder.
+
+Upstream fixed the same gap for Ethernet in November 2025 ("arm64: dts:
+broadcom: bcm2712: rpi-5: Add ethernet0 alias" by Laurent Pinchart, which
+the maintainer called "definitively a fix"), so this patch is a candidate
+for upstreaming.
+
+The different MAC address broke the gokrazy bakery: with the chip MAC, the
+Pi 5 could join the WPA2 CI network but not the open one ("Authentication
+rejected due to timeout"). Setting the chip MAC on the Raspberry Pi kernel
+reproduces the failure; with the board MAC, both networks work.
+
+If the firmware does not fill in the placeholder, of_get_mac_address()
+rejects the all-zero address and brcmfmac keeps using the chip MAC, so
+this patch cannot make things worse.
+---
+ arch/arm64/boot/dts/broadcom/bcm2712-rpi-5-b-base.dtsi | 3 +++
+ 1 file changed, 3 insertions(+)
+
+diff --git a/arch/arm64/boot/dts/broadcom/bcm2712-rpi-5-b-base.dtsi b/arch/arm64/boot/dts/broadcom/bcm2712-rpi-5-b-base.dtsi
+index abf76f4..dfb0bae 100644
+--- a/arch/arm64/boot/dts/broadcom/bcm2712-rpi-5-b-base.dtsi
++++ b/arch/arm64/boot/dts/broadcom/bcm2712-rpi-5-b-base.dtsi
+@@ -13,6 +13,8 @@
+ 		/* The Raspberry Pi firmware resolves console=serial0 via this alias. */
+ 		console = &uart10;
+ 		serial10 = &uart10;
++		/* The Raspberry Pi firmware fills in local-mac-address via this alias. */
++		wifi0 = &wifi;
+ 	};
+ 
+ 	chosen: chosen {
+@@ -224,6 +226,7 @@
+ 	wifi: wifi@1 {
+ 		reg = <1>;
+ 		compatible = "brcm,bcm4329-fmac";
++		local-mac-address = [00 00 00 00 00 00];
+ 	};
+ };
+ 
+-- 
+2.54.0
+
