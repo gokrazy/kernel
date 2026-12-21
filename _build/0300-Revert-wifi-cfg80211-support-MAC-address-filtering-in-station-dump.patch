@@ -1,12 +1,12 @@
 Revert "wifi: cfg80211: support MAC address filtering in station dump for link stats"
 
-This reverts upstream commit f9202a374ec34e767185cf44f44ed2fbdf6bf053.
+This reverts upstream commit f9202a374ec34e767185cf44f44ed2fbdf6bf053,
+adapted to the nl80211_fill_station_info() refactoring in Linux 7.4.
 
 diff --git a/net/wireless/nl80211.c b/net/wireless/nl80211.c
-index 242071ad10d6..be16a40132ff 100644
 --- a/net/wireless/nl80211.c
 +++ b/net/wireless/nl80211.c
-@@ -8474,8 +8474,6 @@ struct nl80211_dump_station_ctx {
+@@ -8863,8 +8863,6 @@
  	int link_idx;
  	enum nl80211_dump_station_phase phase;
  	bool dump_link_stats;
@@ -15,11 +15,43 @@ index 242071ad10d6..be16a40132ff 100644
  	u8 mac_addr[ETH_ALEN];
  	struct station_info sinfo;
  };
-@@ -8545,22 +8543,10 @@ static int nl80211_dump_station(struct sk_buff *skb,
- 			err = -ENOMEM;
- 			goto out_err;
- 		}
--		cb->args[2] = (long)ctx;
+@@ -8912,30 +8910,13 @@
+ 				     struct nl80211_dump_station_ctx *ctx,
+ 				     bool locked)
+ {
+-	int err;
+-
+-	if (!ctx->filter_mac) {
+-		if (locked)
+-			return rdev_dump_station(rdev, wdev, ctx->sta_idx,
+-						 ctx->mac_addr, &ctx->sinfo);
+-		if (!rdev->ops->dump_station_unlocked)
+-			return -EAGAIN;
+-		return rdev_dump_station_unlocked(rdev, wdev, ctx->sta_idx,
+-						  ctx->mac_addr, &ctx->sinfo);
+-	}
+-
+ 	if (locked)
+-		err = rdev_get_station(rdev, wdev, ctx->filter_mac_addr,
+-				       &ctx->sinfo);
+-	else if (rdev->ops->get_station_unlocked)
+-		err = rdev_get_station_unlocked(rdev, wdev, ctx->filter_mac_addr,
+-						&ctx->sinfo);
+-	else
++		return rdev_dump_station(rdev, wdev, ctx->sta_idx,
++					 ctx->mac_addr, &ctx->sinfo);
++	if (!rdev->ops->dump_station_unlocked)
+ 		return -EAGAIN;
+-
+-	if (!err)
+-		memcpy(ctx->mac_addr, ctx->filter_mac_addr, ETH_ALEN);
+-	return err;
++	return rdev_dump_station_unlocked(rdev, wdev, ctx->sta_idx,
++					  ctx->mac_addr, &ctx->sinfo);
+ }
+ 
+ static int nl80211_dump_station(struct sk_buff *skb,
+@@ -8969,18 +8950,6 @@
  		ctx->phase = NL80211_DUMP_STA_PHASE_AGGREGATED;
  		ctx->dump_link_stats =
  			!!attrbuf[NL80211_ATTR_STA_DUMP_LINK_STATS];
@@ -35,11 +67,10 @@ index 242071ad10d6..be16a40132ff 100644
 -			ctx->filter_mac = true;
 -			memcpy(ctx->filter_mac_addr, mac, ETH_ALEN);
 -		}
-+		cb->args[2] = (long)ctx;
  	}
  
  	if (!wdev->netdev && wdev->iftype != NL80211_IFTYPE_NAN) {
-@@ -8568,12 +8554,7 @@ static int nl80211_dump_station(struct sk_buff *skb,
+@@ -8988,12 +8957,7 @@
  		goto out_err;
  	}
  
@@ -53,28 +84,15 @@ index 242071ad10d6..be16a40132ff 100644
  		err = -EOPNOTSUPP;
  		goto out_err;
  	}
-@@ -8594,22 +8575,8 @@ static int nl80211_dump_station(struct sk_buff *skb,
+@@ -9014,11 +8978,6 @@
  				}
  			}
  
--			if (ctx->filter_mac) {
--				if (ctx->sta_idx > 0) {
--					err = skb->len;
--					goto out_err_release;
--				}
--				err = rdev_get_station(rdev, wdev,
--						       ctx->filter_mac_addr,
--						       &ctx->sinfo);
--				if (!err)
--					memcpy(ctx->mac_addr,
--					       ctx->filter_mac_addr, ETH_ALEN);
--			} else {
--				err = rdev_dump_station(rdev, wdev, ctx->sta_idx,
--							ctx->mac_addr,
--							&ctx->sinfo);
+-			if (ctx->filter_mac && ctx->sta_idx > 0) {
+-				err = skb->len;
+-				goto out_err_release;
 -			}
-+			err = rdev_dump_station(rdev, wdev, ctx->sta_idx,
-+						ctx->mac_addr, &ctx->sinfo);
- 			if (err == -ENOENT) {
- 				err = skb->len;
- 				goto out_err_release;
+-
+ 			err = nl80211_fill_station_info(rdev, wdev, ctx,
+ 							locked);
+ 			if (err == -EAGAIN && !locked) {
