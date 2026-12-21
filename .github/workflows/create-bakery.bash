@@ -17,6 +17,7 @@ cat > ~/gokrazy/bakery/config.json <<EOT
         "github.com/gokrazy/bakery/cmd/bake",
         "github.com/gokrazy/timestamps",
         "github.com/gokrazy/serial-busybox",
+        "github.com/gokrazy/vibe-supplicant",
         "github.com/gokrazy/wifi"
     ],
     "PackageConfig": {
